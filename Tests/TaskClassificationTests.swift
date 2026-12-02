@@ -61,6 +61,112 @@ final class TaskClassificationTests: XCTestCase {
         XCTAssertEqual(TaskClassification.overdueDays(plannedDate: day(2026, 12, 30), now: now), 3)
     }
 
+    // MARK: - 区间任务（截止日期）
+
+    func testDueDateRangeStaysTodayUntilDeadline() {
+        let now = day(2026, 10, 29, hour: 15)
+        let planned = day(2026, 10, 27)
+        let due = day(2026, 10, 31)
+        // 区间中段：虽然计划日已过，但仍算今日进行中。
+        XCTAssertEqual(
+            TaskClassification.category(isCompleted: false, plannedDate: planned, now: now, dueDate: due),
+            .today
+        )
+        // 截止日当天仍是今日。
+        let dueToday = day(2026, 10, 29)
+        XCTAssertEqual(
+            TaskClassification.category(isCompleted: false, plannedDate: planned, now: now, dueDate: dueToday),
+            .today
+        )
+        // 截止日已过：转为历史未完成。
+        let duePast = day(2026, 10, 28)
+        XCTAssertEqual(
+            TaskClassification.category(isCompleted: false, plannedDate: planned, now: now, dueDate: duePast),
+            .overdue
+        )
+    }
+
+    func testDueDateFutureStartStaysFuture() {
+        let now = day(2026, 10, 29, hour: 15)
+        // 计划日还没到：区间任务也先归入未来，不到今日列表。
+        XCTAssertEqual(
+            TaskClassification.category(
+                isCompleted: false,
+                plannedDate: day(2026, 11, 1),
+                now: now,
+                dueDate: day(2026, 11, 5)
+            ),
+            .future
+        )
+    }
+
+    func testDueDateEarlierThanPlannedIsIgnored() {
+        let now = day(2026, 10, 29, hour: 15)
+        // 截止日早于计划日（异常数据）：退化为单日任务，不产生倒挂。
+        XCTAssertEqual(
+            TaskClassification.category(
+                isCompleted: false,
+                plannedDate: day(2026, 10, 27),
+                now: now,
+                dueDate: day(2026, 10, 20)
+            ),
+            .overdue
+        )
+    }
+
+    func testOverdueDaysCountsFromDueDate() {
+        let now = day(2026, 10, 29, hour: 10)
+        // 截止 10/27：从截止日起算滞留 2 天（而不是计划日 10/24 起算 5 天）。
+        XCTAssertEqual(
+            TaskClassification.overdueDays(
+                plannedDate: day(2026, 10, 24),
+                now: now,
+                dueDate: day(2026, 10, 27)
+            ),
+            2
+        )
+        // 截止日不晚于计划日：退回按计划日起算。
+        XCTAssertEqual(
+            TaskClassification.overdueDays(
+                plannedDate: day(2026, 10, 24),
+                now: now,
+                dueDate: day(2026, 10, 22)
+            ),
+            5
+        )
+    }
+
+    func testRemainingDaysWithinRange() {
+        let now = day(2026, 10, 29, hour: 10)
+        // 截止 10/31：剩 2 天（含今天）。
+        XCTAssertEqual(
+            TaskClassification.remainingDays(
+                plannedDate: day(2026, 10, 27),
+                now: now,
+                dueDate: day(2026, 10, 31)
+            ),
+            2
+        )
+        // 截止就是今天：剩 0 天。
+        XCTAssertEqual(
+            TaskClassification.remainingDays(
+                plannedDate: day(2026, 10, 27),
+                now: now,
+                dueDate: day(2026, 10, 29)
+            ),
+            0
+        )
+        // 无截止日或已过期：返回 nil。
+        XCTAssertNil(TaskClassification.remainingDays(plannedDate: day(2026, 10, 27), now: now, dueDate: nil))
+        XCTAssertNil(
+            TaskClassification.remainingDays(
+                plannedDate: day(2026, 10, 27),
+                now: now,
+                dueDate: day(2026, 10, 28)
+            )
+        )
+    }
+
     // MARK: - 排序
 
     func testOverdueSortPlannedDateFirst() {

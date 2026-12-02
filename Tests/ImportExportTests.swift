@@ -41,6 +41,41 @@ final class ImportExportTests: XCTestCase {
         XCTAssertTrue(parsed.isEmpty)
     }
 
+    func testJSONExportImportPreservesDueDate() throws {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date())!
+        let inTwoDays = calendar.date(byAdding: .day, value: 2, to: Date())!
+        _ = store.addTask(title: "区间任务", plannedDate: yesterday, dueDate: inTwoDays)
+
+        let data = try XCTUnwrap(ImportExportService.exportJSON(store: store))
+        let parsed = ImportExportService.importJSON(data)
+        XCTAssertEqual(parsed.count, 1)
+        XCTAssertEqual(
+            parsed.first?.dueDate,
+            TaskClassification.plannedDay(of: inTwoDays)
+        )
+
+        let target = makeStore()
+        target.importTasks(parsed)
+        XCTAssertEqual(target.todayTasks.map(\.title), ["区间任务"], "导入后区间任务仍是今日进行中")
+    }
+
+    func testImportJSONWithoutDueDateFieldKeepsNil() throws {
+        // 旧版导出文件没有 dueDate 字段：解码后应为 nil（单日任务）。
+        let json = """
+        {"exportedAt":"2026-12-01T09:00:00Z","app":"TodayNote","tasks":[
+          {"id":"11111111-1111-1111-1111-111111111111","title":"旧版任务","notes":"",
+           "plannedDate":"2026-12-01","isCompleted":false,
+           "createdAt":"2026-12-01T09:00:00Z","completedAt":null,
+           "sortOrder":0,"source":"manual"}
+        ]}
+        """
+        let parsed = ImportExportService.importJSON(Data(json.utf8))
+        XCTAssertEqual(parsed.count, 1)
+        XCTAssertNil(parsed.first?.dueDate)
+    }
+
     // MARK: - Markdown
 
     func testMarkdownExportContainsGroupsAndStates() throws {
@@ -94,6 +129,24 @@ final class ImportExportTests: XCTestCase {
             TaskClassification.plannedDay(of: Formatting.parseISODate("2026-12-25")!)
         )
         XCTAssertEqual(parsed.first?.title, "带内联日期")
+    }
+
+    func testMarkdownDueDateRoundTrip() throws {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let planned = calendar.date(byAdding: .day, value: -1, to: Date())!
+        let due = calendar.date(byAdding: .day, value: 2, to: Date())!
+        _ = store.addTask(title: "区间任务", plannedDate: planned, dueDate: due)
+
+        let markdown = ImportExportService.exportMarkdown(store: store)
+        XCTAssertTrue(markdown.contains("~\(Formatting.isoDayLocal.string(from: due))"))
+
+        let target = makeStore()
+        let parsed = ImportExportService.importMarkdown(markdown)
+        XCTAssertEqual(parsed.count, 1)
+        XCTAssertEqual(parsed.first?.title, "区间任务", "~截止日标记应从标题中剥离")
+        XCTAssertEqual(parsed.first?.dueDate, TaskClassification.plannedDay(of: due))
+        XCTAssertEqual(parsed.first?.plannedDate, TaskClassification.plannedDay(of: planned))
     }
 
     // MARK: - store.importTasks

@@ -12,6 +12,8 @@ enum ImportExportService {
         let title: String
         let notes: String
         let plannedDate: String
+        /// 可缺省：旧版导出文件没有截止日，解码时按 nil 处理。
+        let dueDate: String?
         let isCompleted: Bool
         let createdAt: String
         let completedAt: String?
@@ -30,6 +32,7 @@ enum ImportExportService {
         let title: String
         let notes: String
         let plannedDate: Date
+        var dueDate: Date? = nil
         let isCompleted: Bool
         let source: TaskSource
     }
@@ -43,6 +46,7 @@ enum ImportExportService {
                 title: task.title,
                 notes: task.notes,
                 plannedDate: Formatting.isoDayLocal.string(from: task.plannedDate),
+                dueDate: task.dueDate.map { Formatting.isoDayLocal.string(from: $0) },
                 isCompleted: task.isCompleted,
                 createdAt: Formatting.isoTimestamp.string(from: task.createdAt),
                 completedAt: task.completedAt.map { Formatting.isoTimestamp.string(from: $0) },
@@ -74,7 +78,11 @@ enum ImportExportService {
             let dayTasks = (groups[day] ?? []).sorted { $0.sortOrder < $1.sortOrder }
             for task in dayTasks {
                 let marker = task.isCompleted ? "x" : " "
-                lines.append("- [\(marker)] \(task.title)")
+                var line = "- [\(marker)] \(task.title)"
+                if let due = task.dueDate {
+                    line += " ~\(Formatting.isoDayLocal.string(from: due))"
+                }
+                lines.append(line)
                 if !task.notes.isEmpty {
                     lines.append("  > \(task.notes.replacingOccurrences(of: "\n", with: " "))")
                 }
@@ -94,6 +102,7 @@ enum ImportExportService {
                 title: task.title,
                 notes: task.notes,
                 plannedDate: plannedDate,
+                dueDate: task.dueDate.flatMap(Formatting.parseISODate),
                 isCompleted: task.isCompleted,
                 source: TaskSource(rawValue: task.source) ?? .manual
             )
@@ -103,6 +112,7 @@ enum ImportExportService {
     /// Markdown 约定：
     /// - `## yyyy-MM-dd` 开启日期分组（可省略，缺省为导入当天）
     /// - `- [ ] 标题` / `- [x] 标题` 为任务，标题内可带 `@yyyy-MM-dd` 覆盖分组日期
+    /// - 标题内可带 `~yyyy-MM-dd` 设置截止日期（跨天任务）
     /// - `  > 备注` 为上一个任务的备注
     static func importMarkdown(_ text: String, now: Date = Date()) -> [ParsedTask] {
         var tasks: [ParsedTask] = []
@@ -131,10 +141,18 @@ enum ImportExportService {
                     title = title.replacingOccurrences(of: String(title[match]), with: "")
                         .trimmingCharacters(in: .whitespaces)
                 }
+                // 标题内 ~yyyy-MM-dd 设置截止日期。
+                var dueDate: Date? = nil
+                if let match = title.range(of: "~\\d{4}-\\d{2}-\\d{2}", options: .regularExpression) {
+                    dueDate = Formatting.parseISODate(String(title[title.index(after: match.lowerBound)..<match.upperBound]))
+                    title = title.replacingOccurrences(of: String(title[match]), with: "")
+                        .trimmingCharacters(in: .whitespaces)
+                }
                 tasks.append(ParsedTask(
                     title: title,
                     notes: "",
                     plannedDate: plannedDate,
+                    dueDate: dueDate,
                     isCompleted: isCompleted,
                     source: .manual
                 ))
@@ -147,6 +165,7 @@ enum ImportExportService {
                     title: last.title,
                     notes: note,
                     plannedDate: last.plannedDate,
+                    dueDate: last.dueDate,
                     isCompleted: last.isCompleted,
                     source: last.source
                 ))
@@ -225,6 +244,7 @@ enum ImportExportService {
                 title: task.title,
                 notes: task.notes,
                 plannedDate: plannedDate,
+                dueDate: task.dueDate.flatMap(Formatting.parseISODate),
                 isCompleted: task.isCompleted,
                 source: TaskSource(rawValue: task.source) ?? .manual
             )

@@ -119,6 +119,65 @@ final class HTTPAPITests: XCTestCase {
         XCTAssertNil(future.overdueDays)
     }
 
+    // MARK: - 截止日期（跨天任务）
+
+    func testAddWithDueDateCreatesRangeTask() throws {
+        let calendar = Calendar.current
+        let yesterday = Formatting.isoDayLocal.string(from: calendar.date(byAdding: .day, value: -1, to: Date())!)
+        let inTwoDays = Formatting.isoDayLocal.string(from: calendar.date(byAdding: .day, value: 2, to: Date())!)
+
+        let added = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks", body: #"{"title":"跨天任务","plannedDate":"\#(yesterday)","dueDate":"\#(inTwoDays)"}"#)
+        )))
+        XCTAssertEqual(added.category, "today", "区间内任务应归入今日")
+        XCTAssertEqual(added.dueDate, inTwoDays)
+        XCTAssertEqual(added.remainingDays, 2)
+        XCTAssertNil(added.overdueDays)
+    }
+
+    func testAddWithInvalidDueDateIsRejected() throws {
+        let response = server.process(Self.post("/api/tasks", body: #"{"title":"x","dueDate":"不是日期"}"#))
+        XCTAssertEqual(response.status, 400)
+    }
+
+    func testPatchDueDateSetAndClear() throws {
+        let calendar = Calendar.current
+        let inThreeDays = Formatting.isoDayLocal.string(from: calendar.date(byAdding: .day, value: 3, to: Date())!)
+        let added = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks", body: #"{"title":"补截止"}"#)
+        )))
+        XCTAssertNil(added.dueDate)
+
+        // PATCH 设置截止日。
+        let withDue = try XCTUnwrap(try Self.decodeDTO(server.process(Self.patch(
+            "/api/tasks/\(added.id)",
+            body: #"{"dueDate":"\#(inThreeDays)"}"#
+        ))))
+        XCTAssertEqual(withDue.dueDate, inThreeDays)
+
+        // PATCH 传 null 清除截止日。
+        let cleared = try XCTUnwrap(try Self.decodeDTO(server.process(Self.patch(
+            "/api/tasks/\(added.id)",
+            body: #"{"dueDate":null}"#
+        ))))
+        XCTAssertNil(cleared.dueDate)
+    }
+
+    func testPatchPlannedDateBeyondDueDateFlattensDeadline() throws {
+        let calendar = Calendar.current
+        let due = Formatting.isoDayLocal.string(from: calendar.date(byAdding: .day, value: 2, to: Date())!)
+        let beyond = Formatting.isoDayLocal.string(from: calendar.date(byAdding: .day, value: 5, to: Date())!)
+        let added = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks", body: #"{"title":"倒挂防护","dueDate":"\#(due)"}"#)
+        )))
+
+        let updated = try XCTUnwrap(try Self.decodeDTO(server.process(Self.patch(
+            "/api/tasks/\(added.id)",
+            body: #"{"plannedDate":"\#(beyond)"}"#
+        ))))
+        XCTAssertEqual(updated.dueDate, beyond, "开始日越过截止日时截止日应抬平")
+    }
+
     func testUpdateAndReopen() throws {
         let added = try XCTUnwrap(try Self.decodeDTO(server.process(
             Self.post("/api/tasks", body: #"{"title":"旧标题"}"#)
