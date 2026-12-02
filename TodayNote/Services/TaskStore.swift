@@ -97,6 +97,7 @@ final class TaskStore: ObservableObject {
                 title: item.title,
                 notes: item.notes,
                 plannedDate: item.plannedDate,
+                dueDate: item.dueDate,
                 source: item.source
             ) else { continue }
             if item.isCompleted {
@@ -124,20 +125,27 @@ final class TaskStore: ObservableObject {
     }
 
     private func category(of task: TaskItem) -> TaskCategory {
-        TaskClassification.category(isCompleted: task.isCompleted, plannedDate: task.plannedDate, now: now)
+        TaskClassification.category(
+            isCompleted: task.isCompleted,
+            plannedDate: task.plannedDate,
+            now: now,
+            dueDate: task.dueDate
+        )
     }
 
     // MARK: - 写操作
 
     /// 添加任务。日期省略时归入今天；标题为空则拒绝。
+    /// dueDate 省略时为单日任务；早于计划日时会被抬平到计划日。
     @discardableResult
     func addTask(
         title: String,
         notes: String = "",
         plannedDate: Date? = nil,
+        dueDate: Date? = nil,
         source: TaskSource = .manual
     ) -> TaskItem? {
-        addTask(title: title, notes: notes, plannedDate: plannedDate, sourceRaw: source.rawValue)
+        addTask(title: title, notes: notes, plannedDate: plannedDate, dueDate: dueDate, sourceRaw: source.rawValue)
     }
 
     /// 供本地 API 使用：来源保留原始字符串，未知来源显示为手动。
@@ -146,6 +154,7 @@ final class TaskStore: ObservableObject {
         title: String,
         notes: String = "",
         plannedDate: Date? = nil,
+        dueDate: Date? = nil,
         sourceRaw: String
     ) -> TaskItem? {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -155,6 +164,7 @@ final class TaskStore: ObservableObject {
             title: trimmed,
             notes: notes,
             plannedDate: day,
+            dueDate: dueDate,
             sortOrder: nextSortOrder(for: day),
             source: .manual
         )
@@ -165,9 +175,16 @@ final class TaskStore: ObservableObject {
         return task
     }
 
-    /// 修改标题、备注或计划日期。
+    /// 修改标题、备注或计划日期区间。
+    /// 改计划日时截止日不动（期限语义）；截止日被越过则抬平到新计划日，保证不倒挂。
     @discardableResult
-    func updateTask(id: UUID, title: String? = nil, notes: String? = nil, plannedDate: Date? = nil) -> TaskItem? {
+    func updateTask(
+        id: UUID,
+        title: String? = nil,
+        notes: String? = nil,
+        plannedDate: Date? = nil,
+        dueDate: Date?? = nil
+    ) -> TaskItem? {
         guard let task = find(id: id) else { return nil }
         if let title {
             let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -175,7 +192,17 @@ final class TaskStore: ObservableObject {
             task.title = trimmed
         }
         if let notes { task.notes = notes }
-        if let plannedDate { task.plannedDate = TaskClassification.plannedDay(of: plannedDate) }
+        if let plannedDate {
+            task.plannedDate = TaskClassification.plannedDay(of: plannedDate)
+            // 开始日越过已设置的截止日时，把截止日抬平，避免区间倒挂。
+            if let due = task.dueDate, due < task.plannedDate {
+                task.dueDate = task.plannedDate
+            }
+        }
+        // 双层 Optional：外层区分“未提供”，内层 nil 表示清除截止日。
+        if let newDue = dueDate {
+            task.dueDate = newDue.map { TaskClassification.plannedDay(of: $0) }
+        }
         task.updatedAt = Date()
         saveAndReload()
         return task

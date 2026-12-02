@@ -9,6 +9,8 @@ struct TaskEditSheet: View {
     @State private var title = ""
     @State private var notes = ""
     @State private var plannedDate = Date()
+    @State private var hasDueDate = false
+    @State private var dueDate = Date()
     @State private var loadedOnce = false
     @State private var deletionConfirmed = false
 
@@ -22,6 +24,24 @@ struct TaskEditSheet: View {
                 TextField("备注（可选）", text: $notes, axis: .vertical)
                     .lineLimit(2...4)
                 DatePicker("计划日期", selection: $plannedDate, displayedComponents: .date)
+                    .onChange(of: plannedDate) { _, newStart in
+                        guard hasDueDate else { return }
+                        // 截止日是期限语义：改开始日不跟着平移，只防倒挂。
+                        if dueDate < newStart {
+                            dueDate = newStart
+                        }
+                    }
+                HStack {
+                    Toggle("设置截止日期", isOn: $hasDueDate.animation())
+                    if hasDueDate {
+                        DatePicker(
+                            "截止",
+                            selection: $dueDate,
+                            in: plannedDate...,
+                            displayedComponents: .date
+                        )
+                    }
+                }
                 if let task = existingTask {
                     LabeledContent("来源", value: sourceLabel(task.source))
                     LabeledContent("创建于", value: task.createdAt.formatted(date: .abbreviated, time: .shortened))
@@ -58,18 +78,24 @@ struct TaskEditSheet: View {
             title = task.title
             notes = task.notes
             plannedDate = task.plannedDate
+            if let existingDue = task.dueDate {
+                hasDueDate = true
+                dueDate = existingDue
+            }
         } else {
             plannedDate = store.now
+            dueDate = store.now
         }
     }
 
     private func save() {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
+        let due = hasDueDate ? dueDate : nil
         if let task = existingTask {
-            _ = store.updateTask(id: task.id, title: trimmedTitle, notes: notes, plannedDate: plannedDate)
+            _ = store.updateTask(id: task.id, title: trimmedTitle, notes: notes, plannedDate: plannedDate, dueDate: .some(due))
         } else {
-            _ = store.addTask(title: trimmedTitle, notes: notes, plannedDate: plannedDate)
+            _ = store.addTask(title: trimmedTitle, notes: notes, plannedDate: plannedDate, dueDate: due)
         }
         dismiss()
     }

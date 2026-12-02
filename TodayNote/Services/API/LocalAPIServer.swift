@@ -198,8 +198,17 @@ final class LocalAPIServer: @unchecked Sendable {
         } else {
             plannedDate = nil
         }
+        let dueDate: Date?
+        if let raw = payload["dueDate"] as? String, !raw.isEmpty {
+            guard let date = parsePlannedDate(raw) else {
+                return .error(400, "dueDate 无法解析：\(raw)，请用 yyyy-MM-dd")
+            }
+            dueDate = date
+        } else {
+            dueDate = nil
+        }
 
-        guard let task = store.addTask(title: title, notes: notes, plannedDate: plannedDate, sourceRaw: source) else {
+        guard let task = store.addTask(title: title, notes: notes, plannedDate: plannedDate, dueDate: dueDate, sourceRaw: source) else {
             return .error(400, "任务创建失败")
         }
         return .json(201, task.makeDTO(now: store.now).asJSONObject)
@@ -236,11 +245,26 @@ final class LocalAPIServer: @unchecked Sendable {
         } else {
             plannedDate = nil
         }
+        // dueDate 支持 null（清除）与 yyyy-MM-dd（设置）；字段缺省表示不修改。
+        let dueDate: Date??
+        if payload.keys.contains("dueDate") {
+            if let raw = payload["dueDate"] as? String, !raw.isEmpty {
+                guard let date = parsePlannedDate(raw) else {
+                    return .error(400, "dueDate 无法解析：\(raw)，请用 yyyy-MM-dd")
+                }
+                dueDate = .some(date)
+            } else {
+                dueDate = .some(nil)
+            }
+        } else {
+            dueDate = nil
+        }
         guard let updated = store.updateTask(
             id: id,
             title: payload["title"] as? String,
             notes: payload["notes"] as? String,
-            plannedDate: plannedDate
+            plannedDate: plannedDate,
+            dueDate: dueDate
         ) else {
             return .error(400, "更新失败（标题不能为空）")
         }

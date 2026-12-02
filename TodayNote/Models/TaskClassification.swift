@@ -18,32 +18,69 @@ enum TaskClassification {
         calendar.startOfDay(for: date)
     }
 
-    /// 按计划日期分类，与"现在"比较而不是创建时间。
+    /// 按计划日期（可带截止日）分类，与"现在"比较而不是创建时间。
+    /// 单日任务：plannedDate == today → today；早于今天 → overdue；晚于今天 → future。
+    /// 区间任务（截止日 ≥ 计划日）：计划日到截止日之间都算今日进行中，
+    /// 只有整体过期（今天 > 截止日）才归入 overdue。
     static func category(
         isCompleted: Bool,
         plannedDate: Date,
         now: Date,
+        dueDate: Date? = nil,
         calendar: Calendar = .current
     ) -> TaskCategory {
         if isCompleted { return .completed }
         let planned = plannedDay(of: plannedDate, calendar: calendar)
         let today = plannedDay(of: now, calendar: calendar)
+        if let due = dueDate, due >= planned, today > planned, today <= due {
+            return .today
+        }
         if planned == today { return .today }
         return planned < today ? .overdue : .future
     }
 
-    /// 滞留天数：计划日（不含）到今天之间的日历日数。
+    /// 滞留天数：截止日（如有且晚于计划日）或计划日（不含）到今天之间的日历日数。
     static func overdueDays(
         plannedDate: Date,
         now: Date,
+        dueDate: Date? = nil,
         calendar: Calendar = .current
     ) -> Int {
+        let start = effectiveDeadline(of: plannedDate, dueDate: dueDate, calendar: calendar)
         let diff = calendar.dateComponents(
             [.day],
-            from: plannedDay(of: plannedDate, calendar: calendar),
+            from: start,
             to: plannedDay(of: now, calendar: calendar)
         ).day ?? 0
         return max(0, diff)
+    }
+
+    /// 距截止日的剩余天数（含今天）：今天在区间内时返回 0…N，无截止日返回 nil。
+    static func remainingDays(
+        plannedDate: Date,
+        now: Date,
+        dueDate: Date?,
+        calendar: Calendar = .current
+    ) -> Int? {
+        guard let due = dueDate else { return nil }
+        let today = plannedDay(of: now, calendar: calendar)
+        let dueDay = plannedDay(of: due, calendar: calendar)
+        guard today <= dueDay else { return nil }
+        return calendar.dateComponents([.day], from: today, to: dueDay).day ?? 0
+    }
+
+    /// 逾期起算日：截止日（不早于计划日时）否则计划日。
+    static func effectiveDeadline(
+        of plannedDate: Date,
+        dueDate: Date?,
+        calendar: Calendar
+    ) -> Date {
+        let planned = plannedDay(of: plannedDate, calendar: calendar)
+        if let due = dueDate {
+            let dueDay = plannedDay(of: due, calendar: calendar)
+            if dueDay > planned { return dueDay }
+        }
+        return planned
     }
 
     static func isSameDay(_ a: Date, _ b: Date, calendar: Calendar = .current) -> Bool {

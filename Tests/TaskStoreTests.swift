@@ -197,6 +197,96 @@ final class TaskStoreTests: XCTestCase {
         XCTAssertEqual(store.todayTasks.map(\.id), [task.id])
     }
 
+    // MARK: - 截止日期（跨天任务）
+
+    func testAddWithDueDateStaysTodayAcrossPlannedDay() {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let planned = calendar.date(byAdding: .day, value: -1, to: Date())!
+        let due = calendar.date(byAdding: .day, value: 2, to: Date())!
+        let task = store.addTask(title: "跨天任务", plannedDate: planned, dueDate: due)!
+        // 计划日已过但截止未到：仍在今日列表，不进历史未完成。
+        XCTAssertEqual(store.todayTasks.map(\.id), [task.id])
+        XCTAssertEqual(store.overdueTasks.count, 0)
+        XCTAssertEqual(store.desktopIncompleteCount, 1)
+        // 截止日被归一化到日历日零点。
+        XCTAssertEqual(task.dueDate, TaskClassification.plannedDay(of: due))
+    }
+
+    func testExpiredDueDateMovesToOverdue() {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let planned = calendar.date(byAdding: .day, value: -4, to: Date())!
+        let due = calendar.date(byAdding: .day, value: -1, to: Date())!
+        _ = store.addTask(title: "整体过期", plannedDate: planned, dueDate: due)
+        XCTAssertEqual(store.overdueTasks.count, 1)
+        XCTAssertEqual(store.todayTasks.count, 0)
+    }
+
+    func testOverdueDaysCountFromDueDateWhenExpired() {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let planned = calendar.date(byAdding: .day, value: -5, to: Date())!
+        let due = calendar.date(byAdding: .day, value: -2, to: Date())!
+        _ = store.addTask(title: "过期两天", plannedDate: planned, dueDate: due)
+        let days = store.overdueTasks.map { state in
+            StickyState(store: store).overdueDays(for: state)
+        }
+        XCTAssertEqual(days, [2], "滞留天数应从截止日起算，而不是计划日")
+    }
+
+    /// 已确认的联动规则：改开始日时截止日（期限语义）不动，被越过才抬平。
+    func testUpdatePlannedDateKeepsDueDateUnlessOverpassed() {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let planned = calendar.date(byAdding: .day, value: -1, to: Date())!
+        let due = calendar.date(byAdding: .day, value: 3, to: Date())!
+        let task = store.addTask(title: "区间任务", plannedDate: planned, dueDate: due)!
+        let dueDay = TaskClassification.plannedDay(of: due)
+
+        // 开始日改到区间内：截止日不动。
+        let newStart = calendar.date(byAdding: .day, value: 1, to: Date())!
+        store.updateTask(id: task.id, plannedDate: newStart)
+        XCTAssertEqual(store.find(id: task.id)?.dueDate, dueDay)
+
+        // 开始日越过截止日：截止日抬平到新开始日。
+        let beyond = calendar.date(byAdding: .day, value: 10, to: Date())!
+        store.updateTask(id: task.id, plannedDate: beyond)
+        XCTAssertEqual(store.find(id: task.id)?.dueDate, TaskClassification.plannedDay(of: beyond))
+    }
+
+    /// 已确认的联动规则：改期到今天只动开始日，截止日保留。
+    func testRescheduleToTodayKeepsDueDate() {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let planned = calendar.date(byAdding: .day, value: -4, to: Date())!
+        let due = calendar.date(byAdding: .day, value: 1, to: Date())!
+        let task = store.addTask(title: "改期不丢截止", plannedDate: planned, dueDate: due)!
+        store.rescheduleToToday(id: task.id)
+        XCTAssertEqual(store.find(id: task.id)?.dueDate, TaskClassification.plannedDay(of: due))
+        XCTAssertEqual(store.todayTasks.map(\.id), [task.id])
+    }
+
+    /// 双层 Optional 语义：.some(nil) 清除截止日，nil 不修改。
+    func testUpdateDueDateSetAndClear() {
+        let store = makeStore()
+        let due = Calendar.current.date(byAdding: .day, value: 2, to: Date())!
+        let task = store.addTask(title: "截止增删", dueDate: due)!
+        XCTAssertNotNil(store.find(id: task.id)?.dueDate)
+
+        // 传 nil（外层）：不修改。
+        store.updateTask(id: task.id, dueDate: nil)
+        XCTAssertNotNil(store.find(id: task.id)?.dueDate)
+
+        // 传 .some(nil)：清除截止日。
+        store.updateTask(id: task.id, dueDate: .some(nil))
+        XCTAssertNil(store.find(id: task.id)?.dueDate)
+
+        // 再设置。
+        store.updateTask(id: task.id, dueDate: .some(due))
+        XCTAssertEqual(store.find(id: task.id)?.dueDate, TaskClassification.plannedDay(of: due))
+    }
+
     // MARK: - 来源
 
     func testSourceTaggingForAITools() {
