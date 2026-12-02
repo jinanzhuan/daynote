@@ -10,7 +10,12 @@ struct TaskListRow: View {
     var onRescheduleToday: () -> Void
 
     private var isOverdue: Bool {
-        TaskClassification.category(isCompleted: task.isCompleted, plannedDate: task.plannedDate, now: now) == .overdue
+        TaskClassification.category(
+            isCompleted: task.isCompleted,
+            plannedDate: task.plannedDate,
+            now: now,
+            dueDate: task.dueDate
+        ) == .overdue
     }
 
     var body: some View {
@@ -81,13 +86,32 @@ struct TaskListRow: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         } else if isOverdue {
-            let days = TaskClassification.overdueDays(plannedDate: task.plannedDate, now: now)
+            let days = TaskClassification.overdueDays(
+                plannedDate: task.plannedDate,
+                now: now,
+                dueDate: task.dueDate
+            )
             Text("滞留 \(days) 天")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Color.amberAccent)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Color.amberAccent.opacity(0.12), in: Capsule())
+        } else if let remaining = TaskClassification.remainingDays(
+            plannedDate: task.plannedDate,
+            now: now,
+            dueDate: task.dueDate
+        ) {
+            // 区间进行中：截止日今天到期显示“今天截止”，否则“剩 N 天”。
+            Text(remaining == 0 ? "今天截止" : "剩 \(remaining) 天")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(remaining == 0 ? Color.amberAccent : .secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(
+                    (remaining == 0 ? Color.amberAccent : Color.primary).opacity(0.08),
+                    in: Capsule()
+                )
         } else {
             Text(task.plannedDate, formatter: Formatting.shortDate)
                 .font(.system(size: 11))

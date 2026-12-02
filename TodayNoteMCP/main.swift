@@ -198,7 +198,7 @@ enum ToolDefinitions {
         ],
         [
             "name": "todo_add",
-            "description": "添加今日签任务。日期省略时归入今天。写操作会立即反映到桌面便签。",
+            "description": "添加今日签任务。日期省略时归入今天。设置 dueDate 可创建跨天任务（计划日到截止日之间每天出现在今日列表）。写操作会立即反映到桌面便签。",
             "inputSchema": [
                 "type": "object",
                 "properties": [
@@ -206,7 +206,11 @@ enum ToolDefinitions {
                     "notes": ["type": "string", "description": "备注（可选）"],
                     "plannedDate": [
                         "type": "string",
-                        "description": "计划日期，格式 yyyy-MM-dd（可选，省略为今天）",
+                        "description": "计划日期（开始日），格式 yyyy-MM-dd（可选，省略为今天）",
+                    ],
+                    "dueDate": [
+                        "type": "string",
+                        "description": "截止日期（含），格式 yyyy-MM-dd（可选，省略为单日任务）；早于计划日时按计划日处理",
                     ],
                 ],
                 "required": ["title"],
@@ -214,14 +218,15 @@ enum ToolDefinitions {
         ],
         [
             "name": "todo_update",
-            "description": "修改任务标题、备注或计划日期。必须使用 todo_list / todo_search 返回的任务 ID。",
+            "description": "修改任务标题、备注或日期区间。必须使用 todo_list / todo_search 返回的任务 ID。改计划日时截止日不动（期限语义）；dueDate 传空字符串清除截止日。",
             "inputSchema": [
                 "type": "object",
                 "properties": [
                     "id": ["type": "string", "description": "任务 ID（必填，UUID）"],
                     "title": ["type": "string", "description": "新标题"],
                     "notes": ["type": "string", "description": "新备注"],
-                    "plannedDate": ["type": "string", "description": "新计划日期，格式 yyyy-MM-dd"],
+                    "plannedDate": ["type": "string", "description": "新计划日期（开始日），格式 yyyy-MM-dd"],
+                    "dueDate": ["type": "string", "description": "新截止日期，格式 yyyy-MM-dd；传空字符串清除截止日"],
                 ],
                 "required": ["id"],
             ],
@@ -305,6 +310,7 @@ func callTool(_ params: [String: Any]) -> [String: Any] {
         var payload: [String: Any] = ["title": title, "source": adapterSource]
         if let notes = stringArg("notes") { payload["notes"] = notes }
         if let plannedDate = stringArg("plannedDate") { payload["plannedDate"] = plannedDate }
+        if let dueDate = stringArg("dueDate") { payload["dueDate"] = dueDate }
         return call("POST", "/api/tasks", body: encodeBody(payload))
 
     case "todo_update":
@@ -315,6 +321,14 @@ func callTool(_ params: [String: Any]) -> [String: Any] {
         if let title = stringArg("title") { payload["title"] = title }
         if let notes = stringArg("notes") { payload["notes"] = notes }
         if let plannedDate = stringArg("plannedDate") { payload["plannedDate"] = plannedDate }
+        // dueDate 允许传空字符串以清除截止日。
+        if args.keys.contains("dueDate") {
+            if let dueDate = args["dueDate"] as? String {
+                payload["dueDate"] = dueDate.trimmingCharacters(in: .whitespaces)
+            } else if args["dueDate"] == nil {
+                payload["dueDate"] = NSNull()
+            }
+        }
         guard !payload.isEmpty else {
             return toolError("没有提供任何要修改的内容")
         }

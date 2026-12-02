@@ -13,8 +13,10 @@ final class TaskItem {
     @Attribute(.unique) var id: UUID
     var title: String
     var notes: String
-    /// 计划日期，存储为本地日历日零点，决定今日 / 历史 / 未来分类。
+    /// 计划日期（开始日），存储为本地日历日零点，决定今日 / 历史 / 未来分类。
     var plannedDate: Date
+    /// 截止日期（含），存储为本地日历日零点；nil 表示单日任务（开始即结束）。
+    var dueDate: Date?
     var isCompleted: Bool
     var createdAt: Date
     var updatedAt: Date
@@ -35,6 +37,7 @@ final class TaskItem {
         title: String,
         notes: String = "",
         plannedDate: Date,
+        dueDate: Date? = nil,
         isCompleted: Bool = false,
         createdAt: Date = Date.now,
         completedAt: Date? = nil,
@@ -46,6 +49,7 @@ final class TaskItem {
         self.title = title
         self.notes = notes
         self.plannedDate = TaskClassification.plannedDay(of: plannedDate)
+        self.dueDate = dueDate.map { TaskClassification.plannedDay(of: $0) }
         self.isCompleted = isCompleted
         self.createdAt = createdAt
         self.updatedAt = createdAt

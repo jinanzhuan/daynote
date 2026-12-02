@@ -38,7 +38,11 @@ final class StickyState: ObservableObject {
     var incompleteCount: Int { store.desktopIncompleteCount }
 
     func overdueDays(for task: TaskItem) -> Int {
-        TaskClassification.overdueDays(plannedDate: task.plannedDate, now: store.now)
+        TaskClassification.overdueDays(
+            plannedDate: task.plannedDate,
+            now: store.now,
+            dueDate: task.dueDate
+        )
     }
 
     func complete(_ task: TaskItem) {
