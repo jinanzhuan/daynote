@@ -1,6 +1,7 @@
 # 提交规范
 
-本项目使用 git 管理，**每次修改都必须有提交记录**。
+本项目使用 git 管理，**每次修改都必须有提交记录**。日常开发在 `dev` 分支进行，
+稳定后合并到 `master`（见文末「分支约定」）。
 
 ## 提交时机
 
@@ -11,7 +12,7 @@
 - 改动涉及 `project.yml`（新增/删除源文件或资源）时，**先 `xcodegen generate` 再提交**，确保 `project.pbxproj` 与配置一致
 - 一次会话结束前，把有价值的改动落盘
 
-**不要**把「改了一半编译不过」的状态提交到 master。
+**不要**把「改了一半编译不过」的状态提交到 `dev` 或 `master`。
 
 ## 提交信息格式
 
@@ -61,11 +62,44 @@ xcodebuild -project TodayNote.xcodeproj \
 git add -A && git commit -m "..."
 ```
 
-## 分支
+## 分支约定
 
-- `master` 保持可构建、测试通过
-- 较大改动建议开分支：`git checkout -b feat/xxx`，完成后再合回
-- 当前基线打了 tag `v0.1.0-baseline`
+本仓库采用 `master` + `dev` 双分支：
+
+| 分支 | 职责 |
+|---|---|
+| `master` | 稳定分支。始终保持**可构建、测试全绿**，只接受从 `dev` 合入的完整成果 |
+| `dev` | 日常开发分支。所有新功能、修改、实验都在这里进行 |
+
+### 日常工作流
+
+```bash
+git checkout dev          # 开工前确认在 dev
+# … 改代码 …
+xcodegen generate         # 若改过 project.yml
+xcodebuild -project TodayNote.xcodeproj \
+  -scheme TodayNote -destination 'platform=macOS' test
+git add -A && git commit -m "feat: ..."
+```
+
+### 把成果合回 master
+
+只在 `dev` 已经构建通过、测试全绿时做：
+
+```bash
+git checkout master
+git merge --no-ff dev -m "merge: dev → master（<这次带上了什么>）"
+git tag -a vX.Y.Z -m "<版本说明>"    # 视情况打 tag
+git checkout dev                     # 回到开发分支继续
+```
+
+用 `--no-ff` 保留合并记录，方便日后回溯「哪一批改动进入了稳定分支」。
+
+### 其他
+
+- 单次实验性尝试可临时开 `feat/xxx` 分支，验证完即可删除
+- `master` 上不直接提交功能代码；紧急修复也从 `dev` 走
+- 当前基线打了 tag `v0.1.0-baseline`（master 与 dev 共同起点）
 
 ## 不要提交的内容
 
