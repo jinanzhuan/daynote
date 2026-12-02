@@ -1,0 +1,91 @@
+name: TodayNote
+options:
+  bundleIdPrefix: com.todaynote
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "15.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+  configs:
+    debug:
+      ENABLE_TESTABILITY: YES
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+
+targets:
+  TodayNote:
+    type: application
+    platform: macOS
+    sources:
+      - path: TodayNote
+      - path: TodayNote/Support/AppIcon.icns
+        buildPhase: resources
+    dependencies:
+      - target: today-note-mcp
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
+    info:
+      path: TodayNote/Support/Info.plist
+      properties:
+        CFBundleDisplayName: 今日签
+        CFBundleName: 今日签
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        CFBundleIconFile: AppIcon
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: ""
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.todaynote.app
+        PRODUCT_NAME: 今日签
+        # Swift 模块名保持 ASCII，避免 @testable import 失效。
+        PRODUCT_MODULE_NAME: TodayNote
+
+  today-note-mcp:
+    type: tool
+    platform: macOS
+    sources:
+      - path: TodayNoteMCP
+    settings:
+      base:
+        PRODUCT_NAME: today-note-mcp
+
+  TodayNoteTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: TodayNote
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.todaynote.tests
+        PRODUCT_NAME: TodayNoteTests
+        PRODUCT_MODULE_NAME: TodayNoteTests
+        # 被测 App 产物名是中文「今日签」，TEST_HOST 需显式指定，不能靠默认推导。
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/今日签.app/Contents/MacOS/今日签"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  TodayNote:
+    build:
+      targets:
+        TodayNote: all
+        today-note-mcp: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - TodayNoteTests

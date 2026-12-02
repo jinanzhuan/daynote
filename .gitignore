@@ -1,0 +1,16 @@
+# Xcode 生成物
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
+
+# SwiftData 本地库（不入库）
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# 本地工具产物
+.zcode/
