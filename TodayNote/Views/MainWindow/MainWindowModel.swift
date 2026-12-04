@@ -8,6 +8,7 @@ final class MainWindowModel: ObservableObject {
         case overdue
         case future
         case completed
+        case cancelled
         case all
         case search
 
@@ -19,6 +20,7 @@ final class MainWindowModel: ObservableObject {
             case .overdue: return "历史未完成"
             case .future: return "未来"
             case .completed: return "已完成"
+            case .cancelled: return "已废弃"
             case .all: return "全部任务"
             case .search: return "搜索"
             }
@@ -30,6 +32,7 @@ final class MainWindowModel: ObservableObject {
             case .overdue: return "clock.badge.exclamationmark"
             case .future: return "calendar"
             case .completed: return "checkmark.circle"
+            case .cancelled: return "xmark.circle"
             case .all: return "tray.full"
             case .search: return "magnifyingglass"
             }
@@ -44,6 +47,8 @@ final class MainWindowModel: ObservableObject {
 
     @Published var section: Section = .today
     @Published var editingTask: TaskItem?
+    /// 待废弃确认的任务（弹出 CancelTaskSheet）。
+    @Published var cancellingTask: TaskItem?
     @Published var isAdding = false
     @Published var toast: Toast?
     /// 导入结果等一次性提示。

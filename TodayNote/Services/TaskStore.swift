@@ -61,8 +61,14 @@ final class TaskStore: ObservableObject {
         tasks.filter { category(of: $0) == .future }.sortedByPlanOrder()
     }
 
+    /// 已完成归档（不含已废弃——废弃与完成是两种结局，分别归档）。
     var completedTasks: [TaskItem] {
-        tasks.filter(\.isCompleted).sortedForCompleted()
+        tasks.filter { $0.isCompleted && !$0.isCancelled }.sortedForCompleted()
+    }
+
+    /// 已废弃（放弃、不再做）的归档区，按废弃时间倒序。
+    var cancelledTasks: [TaskItem] {
+        tasks.filter(\.isCancelled).sortedForCancelled()
     }
 
     /// 今日已完成：计划日期是今天且已完成，按完成时间倒序。
@@ -72,6 +78,7 @@ final class TaskStore: ObservableObject {
         return tasks
             .filter { task in
                 task.isCompleted
+                    && !task.isCancelled
                     && TaskClassification.isSameDay(task.plannedDate, today)
             }
             .sortedForCompleted()
@@ -82,10 +89,11 @@ final class TaskStore: ObservableObject {
 
     var overdueCount: Int { overdueTasks.count }
 
-    /// “全部任务”视图：未完成按计划顺序在前，已完成按完成时间倒序在后。
+    /// “全部任务”视图：未完成按计划顺序在前，已完成与已废弃按各自时间倒序在后。
     var allTasksForOverview: [TaskItem] {
-        tasks.filter { !$0.isCompleted }.sortedByPlanOrder()
-            + tasks.filter(\.isCompleted).sortedForCompleted()
+        tasks.filter { category(of: $0) == .today || category(of: $0) == .overdue || category(of: $0) == .future }.sortedByPlanOrder()
+            + tasks.filter { $0.isCompleted && !$0.isCancelled }.sortedForCompleted()
+            + tasks.filter(\.isCancelled).sortedForCancelled()
     }
 
     /// 批量导入（来自 JSON / Markdown），返回成功插入的数量。
@@ -100,6 +108,14 @@ final class TaskStore: ObservableObject {
                 dueDate: item.dueDate,
                 source: item.source
             ) else { continue }
+            // 结局信息（废弃状态与理由）随导入保留。
+            if let outcome = item.outcome {
+                task.outcome = outcome
+                task.outcomeNote = item.outcomeNote
+                task.cancelledAt = item.cancelledAt ?? Date()
+            } else if let note = item.outcomeNote, !note.isEmpty {
+                task.outcomeNote = note
+            }
             if item.isCompleted {
                 _ = completeTask(id: task.id)
             }
@@ -129,7 +145,8 @@ final class TaskStore: ObservableObject {
             isCompleted: task.isCompleted,
             plannedDate: task.plannedDate,
             now: now,
-            dueDate: task.dueDate
+            dueDate: task.dueDate,
+            isCancelled: task.isCancelled
         )
     }
 
@@ -226,11 +243,40 @@ final class TaskStore: ObservableObject {
     }
 
     /// 重新打开任务。保留原计划日期，改期由 updateTask 显式完成。
+    /// 同时清除废弃结局（重新打开已废弃任务 = 恢复为待办）。
     @discardableResult
     func reopenTask(id: UUID) -> TaskItem? {
         guard let task = find(id: id) else { return nil }
         task.isCompleted = false
         task.completedAt = nil
+        task.outcome = nil
+        task.outcomeNote = nil
+        task.cancelledAt = nil
+        task.updatedAt = Date()
+        saveAndReload()
+        return task
+    }
+
+    /// 废弃任务（放弃、不再做）。理由可空；已完成的任务不能废弃（先重开）。
+    @discardableResult
+    func cancelTask(id: UUID, note: String? = nil) -> TaskItem? {
+        guard let task = find(id: id) else { return nil }
+        guard !task.isCompleted else { return nil }
+        task.outcome = .cancelled
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        task.outcomeNote = trimmed?.isEmpty == true ? nil : trimmed
+        task.cancelledAt = Date()
+        task.updatedAt = Date()
+        saveAndReload()
+        return task
+    }
+
+    /// 更新超期/结局理由（不改变任务状态）。传 nil 或空白清除理由。
+    @discardableResult
+    func updateOutcomeNote(id: UUID, note: String?) -> TaskItem? {
+        guard let task = find(id: id) else { return nil }
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        task.outcomeNote = trimmed?.isEmpty == true ? nil : trimmed
         task.updatedAt = Date()
         saveAndReload()
         return task

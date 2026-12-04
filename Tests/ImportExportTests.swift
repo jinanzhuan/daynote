@@ -74,6 +74,7 @@ final class ImportExportTests: XCTestCase {
         let parsed = ImportExportService.importJSON(Data(json.utf8))
         XCTAssertEqual(parsed.count, 1)
         XCTAssertNil(parsed.first?.dueDate)
+        XCTAssertNil(parsed.first?.outcome)
     }
 
     // MARK: - Markdown
@@ -147,6 +148,47 @@ final class ImportExportTests: XCTestCase {
         XCTAssertEqual(parsed.first?.title, "区间任务", "~截止日标记应从标题中剥离")
         XCTAssertEqual(parsed.first?.dueDate, TaskClassification.plannedDay(of: due))
         XCTAssertEqual(parsed.first?.plannedDate, TaskClassification.plannedDay(of: planned))
+    }
+
+    // MARK: - 废弃状态往返
+
+    func testJSONExportImportPreservesCancelledOutcome() throws {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -2, to: Date())!
+        let task = store.addTask(title: "废弃任务", plannedDate: yesterday)!
+        _ = store.cancelTask(id: task.id, note: "需求取消")
+
+        let data = try XCTUnwrap(ImportExportService.exportJSON(store: store))
+        let parsed = ImportExportService.importJSON(data)
+        XCTAssertEqual(parsed.count, 1)
+        XCTAssertEqual(parsed.first?.outcome, .cancelled)
+        XCTAssertEqual(parsed.first?.outcomeNote, "需求取消")
+        XCTAssertNotNil(parsed.first?.cancelledAt)
+
+        let target = makeStore()
+        target.importTasks(parsed)
+        XCTAssertEqual(target.cancelledTasks.map(\.title), ["废弃任务"], "导入后保持废弃状态")
+        XCTAssertEqual(target.overdueTasks.count, 0, "废弃任务不进滞留列表")
+        XCTAssertEqual(target.cancelledTasks.first?.outcomeNote, "需求取消")
+    }
+
+    func testJSONExportImportPreservesOverdueNoteOnly() throws {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: Date())!
+        let task = store.addTask(title: "滞留但有理由", plannedDate: yesterday)!
+        _ = store.updateOutcomeNote(id: task.id, note: "等上游接口")
+
+        let data = try XCTUnwrap(ImportExportService.exportJSON(store: store))
+        let parsed = ImportExportService.importJSON(data)
+        XCTAssertEqual(parsed.first?.outcome, nil, "未废弃任务的 outcome 应为空")
+        XCTAssertEqual(parsed.first?.outcomeNote, "等上游接口", "超期理由随导出保留")
+
+        let target = makeStore()
+        target.importTasks(parsed)
+        XCTAssertEqual(target.overdueTasks.count, 1)
+        XCTAssertEqual(target.tasks.first?.outcomeNote, "等上游接口")
     }
 
     // MARK: - store.importTasks

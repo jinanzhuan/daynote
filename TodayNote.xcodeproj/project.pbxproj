@@ -31,6 +31,7 @@
 		5CED38E6DE791E054980385B /* StickyMiniView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E6900625F0FA2944DFADAE /* StickyMiniView.swift */; };
 		5DD615064ED1A06D807AC6B0 /* TaskEditSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143953D5928C004E506F63A1 /* TaskEditSheet.swift */; };
 		5EA562C3D0568216D982EE49 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDE80B4B811EB17DAE6EDECD /* SettingsView.swift */; };
+		6049D6E24D51A2D6F42DF4E6 /* CancelTaskSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516210E29E79547FDCC468E4 /* CancelTaskSheet.swift */; };
 		655901011471ED32D39466DC /* TaskStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B413BE456A40B9044DFEA89E /* TaskStoreTests.swift */; };
 		67411436D1BAE96C70F882CA /* KeychainTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CB33A6F55FC78856FA4510E /* KeychainTokenStore.swift */; };
 		683DCEA2D6A76A935112C587 /* today-note-mcp in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 7E24989F675A671BFC7D2EB0 /* today-note-mcp */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -119,6 +120,7 @@
 		484916D123ECED778EAE625D /* StickyPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickyPanelController.swift; sourceTree = "<group>"; };
 		492AE256BB550ADE2A391163 /* MascotPoseSailorMoon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MascotPoseSailorMoon.swift; sourceTree = "<group>"; };
 		4E4F0EC0E8911F8F9B13850D /* ImportExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportExportTests.swift; sourceTree = "<group>"; };
+		516210E29E79547FDCC468E4 /* CancelTaskSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelTaskSheet.swift; sourceTree = "<group>"; };
 		5188322CBFC5CF1F6906C3DB /* MascotPosePeople2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MascotPosePeople2.swift; sourceTree = "<group>"; };
 		54F47E09F10D70F86CC7B43F /* CustomMascot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomMascot.swift; sourceTree = "<group>"; };
 		58CAA8394927228C08A78310 /* MascotHover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MascotHover.swift; sourceTree = "<group>"; };
@@ -231,6 +233,7 @@
 		5CF6B8C0815DBE95C9280748 /* MainWindow */ = {
 			isa = PBXGroup;
 			children = (
+				516210E29E79547FDCC468E4 /* CancelTaskSheet.swift */,
 				35B3F0B0BFE25113595160E5 /* MainContentView.swift */,
 				3952891CACE9652A2FF14A66 /* MainWindowController.swift */,
 				ADF7CDC84BF7182292DCFB3E /* MainWindowModel.swift */,
@@ -468,6 +471,7 @@
 				2CE79B6CDD2D6385252F0EF1 /* AppDelegate.swift in Sources */,
 				6DA14F559E4998DE375FFEF7 /* AppIconCanvas.swift in Sources */,
 				2E25E15707A9C25EECE693B0 /* Appearance.swift in Sources */,
+				6049D6E24D51A2D6F42DF4E6 /* CancelTaskSheet.swift in Sources */,
 				3D7DBBA8E72990D593766A57 /* Colors.swift in Sources */,
 				72D460A8D4D6C32BA558CD3E /* CustomMascot.swift in Sources */,
 				BF1E5A7D54CA5DECD3F583EE /* DayMonitor.swift in Sources */,
