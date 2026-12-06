@@ -8,6 +8,13 @@ enum TaskSource: String, CaseIterable, Codable {
     case codex
 }
 
+/// 任务的结局标记。nil = 进行中或已完成（用 isCompleted 区分）；
+/// .cancelled = 已废弃（放弃、不再做）。完成与废弃是两种不同结局，
+/// 不共用 isCompleted，以便区分统计与归档。
+enum TaskOutcome: String, Codable {
+    case cancelled
+}
+
 @Model
 final class TaskItem {
     @Attribute(.unique) var id: UUID
@@ -21,6 +28,12 @@ final class TaskItem {
     var createdAt: Date
     var updatedAt: Date
     var completedAt: Date?
+    /// 结局标记 raw 值；nil 表示无结局（进行中/已完成）。
+    var outcomeRaw: String?
+    /// 结局说明：废弃理由或超期理由（可空）。
+    var outcomeNote: String?
+    /// 废弃时间，用于归档排序。
+    var cancelledAt: Date?
     /// 同一计划日内的手动排序值，越小越靠前。
     var sortOrder: Int
     var sourceRaw: String
@@ -32,6 +45,14 @@ final class TaskItem {
         set { sourceRaw = newValue.rawValue }
     }
 
+    var outcome: TaskOutcome? {
+        get { outcomeRaw.flatMap(TaskOutcome.init(rawValue:)) }
+        set { outcomeRaw = newValue?.rawValue }
+    }
+
+    /// 是否已废弃（放弃、不再做）。
+    var isCancelled: Bool { outcome == .cancelled }
+
     init(
         id: UUID = UUID(),
         title: String,
@@ -41,6 +62,9 @@ final class TaskItem {
         isCompleted: Bool = false,
         createdAt: Date = Date.now,
         completedAt: Date? = nil,
+        outcome: TaskOutcome? = nil,
+        outcomeNote: String? = nil,
+        cancelledAt: Date? = nil,
         sortOrder: Int = 0,
         source: TaskSource = .manual,
         deletedAt: Date? = nil
@@ -54,6 +78,9 @@ final class TaskItem {
         self.createdAt = createdAt
         self.updatedAt = createdAt
         self.completedAt = completedAt
+        self.outcomeRaw = outcome?.rawValue
+        self.outcomeNote = outcomeNote
+        self.cancelledAt = cancelledAt
         self.sortOrder = sortOrder
         self.sourceRaw = source.rawValue
         self.deletedAt = deletedAt

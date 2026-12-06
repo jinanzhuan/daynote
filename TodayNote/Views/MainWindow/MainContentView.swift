@@ -57,6 +57,9 @@ struct MainContentView: View {
         .sheet(item: $model.editingTask) { task in
             TaskEditSheet(store: store, existingTask: task)
         }
+        .sheet(item: $model.cancellingTask) { task in
+            CancelTaskSheet(store: store, task: task)
+        }
         .sheet(isPresented: $model.isAdding) {
             TaskEditSheet(store: store, existingTask: nil)
         }
@@ -120,6 +123,14 @@ struct MainContentView: View {
                 tasks: store.completedTasks,
                 subtitle: "按完成时间倒序"
             )
+        case .cancelled:
+            TaskSectionView(
+                store: store,
+                model: model,
+                title: "已废弃",
+                tasks: store.cancelledTasks,
+                subtitle: "放弃的任务归档于此，可随时重新打开；按废弃时间倒序"
+            )
         case .all:
             TaskSectionView(
                 store: store,
@@ -166,6 +177,7 @@ struct MainContentView: View {
         case .overdue: count = store.overdueCount
         case .future: count = store.futureTasks.count
         case .completed: count = store.completedTasks.count
+        case .cancelled: count = store.cancelledTasks.count
         case .all: count = store.tasks.count
         case .search: count = nil
         }

@@ -218,7 +218,7 @@ enum ToolDefinitions {
         ],
         [
             "name": "todo_update",
-            "description": "修改任务标题、备注或日期区间。必须使用 todo_list / todo_search 返回的任务 ID。改计划日时截止日不动（期限语义）；dueDate 传空字符串清除截止日。",
+            "description": "修改任务标题、备注、日期区间或结局说明。必须使用 todo_list / todo_search 返回的任务 ID。改计划日时截止日不动（期限语义）；dueDate 传空字符串清除截止日；outcomeNote 传空字符串清除理由。",
             "inputSchema": [
                 "type": "object",
                 "properties": [
@@ -227,6 +227,7 @@ enum ToolDefinitions {
                     "notes": ["type": "string", "description": "新备注"],
                     "plannedDate": ["type": "string", "description": "新计划日期（开始日），格式 yyyy-MM-dd"],
                     "dueDate": ["type": "string", "description": "新截止日期，格式 yyyy-MM-dd；传空字符串清除截止日"],
+                    "outcomeNote": ["type": "string", "description": "结局说明（超期理由/废弃理由）；传空字符串清除"],
                 ],
                 "required": ["id"],
             ],
@@ -242,6 +243,18 @@ enum ToolDefinitions {
                         "type": "boolean",
                         "description": "true 完成任务（默认），false 重新打开",
                     ],
+                ],
+                "required": ["id"],
+            ],
+        ],
+        [
+            "name": "todo_cancel",
+            "description": "废弃任务（放弃、不再做）。任务从待办与便签移出，进入「已废弃」归档，可重新打开。理由可选填，同时作为超期理由被记录。",
+            "inputSchema": [
+                "type": "object",
+                "properties": [
+                    "id": ["type": "string", "description": "任务 ID（必填，UUID）"],
+                    "note": ["type": "string", "description": "废弃/超期理由（可选）"],
                 ],
                 "required": ["id"],
             ],
@@ -329,6 +342,10 @@ func callTool(_ params: [String: Any]) -> [String: Any] {
                 payload["dueDate"] = NSNull()
             }
         }
+        // outcomeNote：缺省不修改，显式传（含空字符串）写入或清除。
+        if args.keys.contains("outcomeNote") {
+            payload["outcomeNote"] = (args["outcomeNote"] as? String) ?? NSNull()
+        }
         guard !payload.isEmpty else {
             return toolError("没有提供任何要修改的内容")
         }
@@ -341,6 +358,14 @@ func callTool(_ params: [String: Any]) -> [String: Any] {
         let completed = args["completed"] as? Bool ?? true
         let action = completed ? "complete" : "reopen"
         return call("POST", "/api/tasks/\(id)/\(action)")
+
+    case "todo_cancel":
+        guard let id = stringArg("id"), UUID(uuidString: id) != nil else {
+            return toolError("必须提供有效的任务 ID（先用 todo_list / todo_search 查询）")
+        }
+        var payload: [String: Any] = [:]
+        if let note = stringArg("note") { payload["note"] = note }
+        return call("POST", "/api/tasks/\(id)/cancel", body: encodeBody(payload))
 
     case "todo_search":
         var items: [URLQueryItem] = []

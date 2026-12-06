@@ -260,6 +260,102 @@ final class HTTPAPITests: XCTestCase {
         XCTAssertEqual(byDate.total, 2)
     }
 
+    // MARK: - 废弃与超期理由
+
+    func testCancelEndpointWithNote() throws {
+        let added = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks", body: #"{"title":"要废弃的"}"#)
+        )))
+        let cancelled = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks/\(added.id)/cancel", body: #"{"note":"需求取消"}"#)
+        )))
+        XCTAssertEqual(cancelled.category, "cancelled")
+        XCTAssertEqual(cancelled.outcome, "cancelled")
+        XCTAssertEqual(cancelled.outcomeNote, "需求取消")
+        XCTAssertNotNil(cancelled.cancelledAt)
+
+        // 废弃后不在今日列表。
+        let list = try XCTUnwrap(try Self.decodeList(server.process(Self.get("/api/tasks?view=today"))))
+        XCTAssertEqual(list.total, 0)
+        // 在已废弃视图。
+        let cancelList = try XCTUnwrap(try Self.decodeList(server.process(Self.get("/api/tasks?view=cancelled"))))
+        XCTAssertEqual(cancelList.total, 1)
+    }
+
+    func testCancelWithoutBodySucceeds() throws {
+        let added = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks", body: #"{"title":"无理由废弃"}"#)
+        )))
+        let cancelled = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks/\(added.id)/cancel")
+        )))
+        XCTAssertEqual(cancelled.category, "cancelled")
+        XCTAssertNil(cancelled.outcomeNote)
+    }
+
+    func testCancelCompletedTaskIsRejected() throws {
+        let added = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks", body: #"{"title":"先完成"}"#)
+        )))
+        _ = server.process(Self.post("/api/tasks/\(added.id)/complete"))
+        let response = server.process(Self.post("/api/tasks/\(added.id)/cancel", body: #"{"note":"x"}"#))
+        XCTAssertEqual(response.status, 400)
+    }
+
+    func testReopenClearsCancelledOutcome() throws {
+        let added = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks", body: #"{"title":"后悔"}"#)
+        )))
+        _ = server.process(Self.post("/api/tasks/\(added.id)/cancel", body: #"{"note":"放弃"}"#))
+        let reopened = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks/\(added.id)/reopen")
+        )))
+        XCTAssertNil(reopened.outcome)
+        XCTAssertNil(reopened.outcomeNote)
+        XCTAssertEqual(reopened.category, "today")
+    }
+
+    func testPatchOutcomeNoteOnOverdueTask() throws {
+        let yesterday = Formatting.isoDayLocal.string(
+            from: Calendar.current.date(byAdding: .day, value: -1, to: Date())!
+        )
+        let added = try XCTUnwrap(try Self.decodeDTO(server.process(
+            Self.post("/api/tasks", body: #"{"title":"滞留中","plannedDate":"\#(yesterday)"}"#)
+        )))
+
+        // 写超期理由：任务仍是 overdue（写理由不等于放弃）。
+        let withNote = try XCTUnwrap(try Self.decodeDTO(server.process(Self.patch(
+            "/api/tasks/\(added.id)",
+            body: #"{"outcomeNote":"等法务反馈"}"#
+        ))))
+        XCTAssertEqual(withNote.category, "overdue")
+        XCTAssertEqual(withNote.outcomeNote, "等法务反馈")
+        XCTAssertNil(withNote.outcome)
+
+        // 传 null 清除。
+        let cleared = try XCTUnwrap(try Self.decodeDTO(server.process(Self.patch(
+            "/api/tasks/\(added.id)",
+            body: #"{"outcomeNote":null}"#
+        ))))
+        XCTAssertNil(cleared.outcomeNote)
+    }
+
+    func testCancelledExcludedFromDesktopView() throws {
+        let calendar = Calendar.current
+        let past = Formatting.isoDayLocal.string(from: calendar.date(byAdding: .day, value: -2, to: Date())!)
+        _ = store.addTask(title: "滞留任务", plannedDate: Formatting.parseISODate(past)!)
+        let cancelled = store.addTask(title: "废弃任务", plannedDate: Formatting.parseISODate(past)!)!
+        _ = store.cancelTask(id: cancelled.id, note: "不做了")
+
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(
+            with: server.process(Self.get("/api/tasks?view=desktop")).body
+        ) as? [String: Any])
+        XCTAssertEqual(json["incompleteCount"] as? Int, 1, "废弃任务不应计入便签未完成数")
+        XCTAssertEqual(json["overdueTotal"] as? Int, 1)
+        let overdue = try XCTUnwrap(json["overdue"] as? [[String: Any]])
+        XCTAssertEqual(overdue.first?["title"] as? String, "滞留任务")
+    }
+
     // MARK: - 工具
 
     private static func cleanPath(_ path: String) -> String {

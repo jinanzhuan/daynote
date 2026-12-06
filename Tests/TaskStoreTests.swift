@@ -287,6 +287,91 @@ final class TaskStoreTests: XCTestCase {
         XCTAssertEqual(store.find(id: task.id)?.dueDate, TaskClassification.plannedDay(of: due))
     }
 
+    // MARK: - 废弃与超期理由
+
+    func testCancelMovesTaskToCancelledArchive() {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let past = calendar.date(byAdding: .day, value: -3, to: Date())!
+        let task = store.addTask(title: "做不完了", plannedDate: past)!
+        XCTAssertEqual(store.overdueTasks.count, 1)
+
+        _ = store.cancelTask(id: task.id, note: "需求取消了")
+        // 废弃后从今日 / 历史未完成消失，进已废弃归档。
+        XCTAssertEqual(store.overdueTasks.count, 0)
+        XCTAssertEqual(store.todayTasks.count, 0)
+        XCTAssertEqual(store.cancelledTasks.map(\.id), [task.id])
+        XCTAssertEqual(store.desktopIncompleteCount, 0)
+        let cancelled = store.find(id: task.id)!
+        XCTAssertTrue(cancelled.isCancelled)
+        XCTAssertEqual(cancelled.outcomeNote, "需求取消了")
+        XCTAssertNotNil(cancelled.cancelledAt)
+    }
+
+    func testCancelWithoutNoteKeepsNilNote() {
+        let store = makeStore()
+        let task = store.addTask(title: "没理由放弃")!
+        _ = store.cancelTask(id: task.id, note: "   ")
+        XCTAssertEqual(store.find(id: task.id)?.outcomeNote, nil)
+        XCTAssertTrue(store.find(id: task.id)!.isCancelled)
+    }
+
+    func testCancelCompletedTaskIsRejected() {
+        let store = makeStore()
+        let task = store.addTask(title: "已完成不能废弃")!
+        store.completeTask(id: task.id)
+        XCTAssertNil(store.cancelTask(id: task.id, note: "x"))
+        XCTAssertFalse(store.find(id: task.id)!.isCancelled)
+        XCTAssertEqual(store.cancelledTasks.count, 0)
+    }
+
+    func testReopenCancelledTaskClearsOutcome() {
+        let store = makeStore()
+        let task = store.addTask(title: "后悔了")!
+        _ = store.cancelTask(id: task.id, note: "当时放弃")
+        _ = store.reopenTask(id: task.id)
+        let reopened = store.find(id: task.id)!
+        XCTAssertFalse(reopened.isCancelled)
+        XCTAssertNil(reopened.outcomeNote)
+        XCTAssertNil(reopened.cancelledAt)
+        XCTAssertEqual(store.todayTasks.map(\.id), [task.id])
+    }
+
+    func testOverdueNoteUpdateAndClear() {
+        let store = makeStore()
+        let calendar = Calendar.current
+        let past = calendar.date(byAdding: .day, value: -1, to: Date())!
+        let task = store.addTask(title: "等法务反馈", plannedDate: past)!
+
+        _ = store.updateOutcomeNote(id: task.id, note: " 法务还没回复，下周继续 ")
+        XCTAssertEqual(store.find(id: task.id)?.outcomeNote, "法务还没回复，下周继续", "理由应去除首尾空白")
+        // 超期任务仍在滞留列表（写理由不等于放弃）。
+        XCTAssertEqual(store.overdueTasks.map(\.id), [task.id])
+
+        _ = store.updateOutcomeNote(id: task.id, note: "")
+        XCTAssertNil(store.find(id: task.id)?.outcomeNote, "空串应清除理由")
+    }
+
+    func testCancelledTaskExcludedFromCompletedAndTodayCompleted() {
+        let store = makeStore()
+        let task = store.addTask(title: "废弃且带完成标记的脏数据")!
+        _ = store.cancelTask(id: task.id, note: "x")
+        task.isCompleted = true  // 模拟异常数据：废弃 + 完成标记同时存在
+        XCTAssertEqual(store.completedTasks.count, 0, "已废弃优先于完成标记")
+        XCTAssertEqual(store.todayCompletedTasks.count, 0)
+        XCTAssertEqual(store.cancelledTasks.count, 1)
+    }
+
+    func testCancelledSortedByCancelledAtDesc() {
+        let store = makeStore()
+        let a = store.addTask(title: "先废弃")!
+        let b = store.addTask(title: "后废弃")!
+        _ = store.cancelTask(id: a.id)
+        _ = store.cancelTask(id: b.id)
+        a.cancelledAt = Date().addingTimeInterval(-3600)
+        XCTAssertEqual(store.cancelledTasks.map(\.title), ["后废弃", "先废弃"])
+    }
+
     // MARK: - 来源
 
     func testSourceTaggingForAITools() {

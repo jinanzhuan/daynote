@@ -49,6 +49,11 @@ enum Formatting {
         return TaskClassification.plannedDay(of: date)
     }
 
+    /// 解析 ISO8601 时间戳（completedAt / cancelledAt 等）；失败返回 nil。
+    static func parseTimestamp(_ string: String) -> Date? {
+        isoTimestamp.date(from: string.trimmingCharacters(in: .whitespaces))
+    }
+
     /// 搜索用的宽松日期解析：2026-10-29 / 2026/10/29 / 10月29日 / 10-29。
     static func parseFlexibleDate(_ string: String) -> Date? {
         let trimmed = string.trimmingCharacters(in: .whitespaces)

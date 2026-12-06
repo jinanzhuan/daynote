@@ -167,6 +167,30 @@ final class TaskClassificationTests: XCTestCase {
         )
     }
 
+    // MARK: - 废弃分类
+
+    func testCancelledBeatsAllOtherCategories() {
+        let now = day(2026, 10, 29, hour: 15)
+        // 废弃优先于日期判定：无论计划在过去/今天/未来，都是 cancelled。
+        XCTAssertEqual(
+            TaskClassification.category(isCompleted: false, plannedDate: day(2026, 10, 20), now: now, isCancelled: true),
+            .cancelled
+        )
+        XCTAssertEqual(
+            TaskClassification.category(isCompleted: false, plannedDate: day(2026, 10, 29), now: now, isCancelled: true),
+            .cancelled
+        )
+        XCTAssertEqual(
+            TaskClassification.category(isCompleted: false, plannedDate: day(2026, 11, 5), now: now, isCancelled: true),
+            .cancelled
+        )
+        // 废弃 + 完成标记同时存在：废弃优先。
+        XCTAssertEqual(
+            TaskClassification.category(isCompleted: true, plannedDate: day(2026, 10, 29), now: now, isCancelled: true),
+            .cancelled
+        )
+    }
+
     // MARK: - 排序
 
     func testOverdueSortPlannedDateFirst() {
