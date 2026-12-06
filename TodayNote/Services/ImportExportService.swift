@@ -15,6 +15,10 @@ enum ImportExportService {
         /// 可缺省：旧版导出文件没有截止日，解码时按 nil 处理。
         let dueDate: String?
         let isCompleted: Bool
+        /// 可缺省：旧版导出文件没有结局字段。
+        let outcome: String?
+        let outcomeNote: String?
+        let cancelledAt: String?
         let createdAt: String
         let completedAt: String?
         let sortOrder: Int
@@ -34,6 +38,9 @@ enum ImportExportService {
         let plannedDate: Date
         var dueDate: Date? = nil
         let isCompleted: Bool
+        var outcome: TaskOutcome? = nil
+        var outcomeNote: String? = nil
+        var cancelledAt: Date? = nil
         let source: TaskSource
     }
 
@@ -48,6 +55,9 @@ enum ImportExportService {
                 plannedDate: Formatting.isoDayLocal.string(from: task.plannedDate),
                 dueDate: task.dueDate.map { Formatting.isoDayLocal.string(from: $0) },
                 isCompleted: task.isCompleted,
+                outcome: task.outcome?.rawValue,
+                outcomeNote: task.outcomeNote,
+                cancelledAt: task.cancelledAt.map { Formatting.isoTimestamp.string(from: $0) },
                 createdAt: Formatting.isoTimestamp.string(from: task.createdAt),
                 completedAt: task.completedAt.map { Formatting.isoTimestamp.string(from: $0) },
                 sortOrder: task.sortOrder,
@@ -104,6 +114,9 @@ enum ImportExportService {
                 plannedDate: plannedDate,
                 dueDate: task.dueDate.flatMap(Formatting.parseISODate),
                 isCompleted: task.isCompleted,
+                outcome: task.outcome.flatMap(TaskOutcome.init(rawValue:)),
+                outcomeNote: task.outcomeNote,
+                cancelledAt: task.cancelledAt.flatMap(Formatting.parseTimestamp),
                 source: TaskSource(rawValue: task.source) ?? .manual
             )
         }
@@ -246,6 +259,9 @@ enum ImportExportService {
                 plannedDate: plannedDate,
                 dueDate: task.dueDate.flatMap(Formatting.parseISODate),
                 isCompleted: task.isCompleted,
+                outcome: task.outcome.flatMap(TaskOutcome.init(rawValue:)),
+                outcomeNote: task.outcomeNote,
+                cancelledAt: task.cancelledAt.flatMap(Formatting.parseTimestamp),
                 source: TaskSource(rawValue: task.source) ?? .manual
             )
         }

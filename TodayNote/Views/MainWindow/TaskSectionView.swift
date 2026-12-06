@@ -70,7 +70,8 @@ struct TaskSectionView: View {
                 onToggle: { toggle(task) },
                 onEdit: { model.editingTask = task },
                 onDelete: { model.confirmDelete(task, store: store) },
-                onRescheduleToday: { _ = store.rescheduleToToday(id: task.id) }
+                onRescheduleToday: { _ = store.rescheduleToToday(id: task.id) },
+                onCancel: { model.cancellingTask = task }
             )
         }
         .onMove(perform: supportsReorder ? { offsets, newOffset in
@@ -87,7 +88,8 @@ struct TaskSectionView: View {
                         onToggle: { toggle(task) },
                         onEdit: { model.editingTask = task },
                         onDelete: { model.confirmDelete(task, store: store) },
-                        onRescheduleToday: { _ = store.rescheduleToToday(id: task.id) }
+                        onRescheduleToday: { _ = store.rescheduleToToday(id: task.id) },
+                        onCancel: { model.cancellingTask = task }
                     )
                 }
             } header: {

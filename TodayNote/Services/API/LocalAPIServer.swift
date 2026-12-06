@@ -123,6 +123,12 @@ final class LocalAPIServer: @unchecked Sendable {
             default: return .error(405, "方法不支持 \(method) \(request.path)")
             }
         }
+        if parts.count == 3, parts[0] == "tasks", parts[2] == "cancel" {
+            switch method {
+            case "POST": return cancelTask(parts[1], request)
+            default: return .error(405, "方法不支持 \(method) \(request.path)")
+            }
+        }
         if parts == ["search"] {
             switch method {
             case "GET": return search(request)
@@ -148,6 +154,8 @@ final class LocalAPIServer: @unchecked Sendable {
             all = store.futureTasks
         case "completed":
             all = store.completedTasks
+        case "cancelled":
+            all = store.cancelledTasks
         case "desktop":
             // 桌面视图返回结构化摘要，与便签展示一致。
             let overdue = store.overdueTasks
@@ -164,7 +172,7 @@ final class LocalAPIServer: @unchecked Sendable {
         case "all":
             all = store.allTasksForOverview
         default:
-            return .error(400, "未知视图 \(view)，可选 desktop/today/overdue/future/completed/all")
+            return .error(400, "未知视图 \(view)，可选 desktop/today/overdue/future/completed/cancelled/all")
         }
 
         let total = all.count
@@ -268,7 +276,12 @@ final class LocalAPIServer: @unchecked Sendable {
         ) else {
             return .error(400, "更新失败（标题不能为空）")
         }
-        return .json(200, updated.makeDTO(now: store.now).asJSONObject)
+        // 超期理由 / 结局说明：字段缺省不修改，null 或字符串（含空串）写入。
+        if payload.keys.contains("outcomeNote") {
+            let note = payload["outcomeNote"] as? String
+            _ = store.updateOutcomeNote(id: id, note: note)
+        }
+        return .json(200, (store.find(id: id) ?? updated).makeDTO(now: store.now).asJSONObject)
     }
 
     @MainActor
@@ -279,6 +292,25 @@ final class LocalAPIServer: @unchecked Sendable {
         let result = complete ? store.completeTask(id: id) : store.reopenTask(id: id)
         guard let task = result else {
             return .error(404, "任务不存在或已删除")
+        }
+        return .json(200, task.makeDTO(now: store.now).asJSONObject)
+    }
+
+    /// 废弃任务（放弃、不再做）。请求体可选 {"note": "理由"}。
+    @MainActor
+    private func cancelTask(_ idText: String, _ request: HTTPRequest) -> HTTPResponse {
+        guard let id = UUID(uuidString: idText) else {
+            return .error(400, "任务 ID 格式错误：\(idText)")
+        }
+        guard store.find(id: id) != nil else {
+            return .error(404, "任务不存在或已删除")
+        }
+        var note: String?
+        if let payload = decodeObject(request.body) {
+            note = payload["note"] as? String
+        }
+        guard let task = store.cancelTask(id: id, note: note) else {
+            return .error(400, "废弃失败（已完成的任务不能废弃，先重新打开）")
         }
         return .json(200, task.makeDTO(now: store.now).asJSONObject)
     }

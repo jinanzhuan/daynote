@@ -10,6 +10,8 @@ enum TaskCategory: Equatable, CaseIterable {
     case future
     /// 已完成
     case completed
+    /// 已废弃（放弃、不再做），独立归档区
+    case cancelled
 }
 
 enum TaskClassification {
@@ -19,6 +21,7 @@ enum TaskClassification {
     }
 
     /// 按计划日期（可带截止日）分类，与"现在"比较而不是创建时间。
+    /// 已废弃优先于一切日期判定；已完成次之。
     /// 单日任务：plannedDate == today → today；早于今天 → overdue；晚于今天 → future。
     /// 区间任务（截止日 ≥ 计划日）：计划日到截止日之间都算今日进行中，
     /// 只有整体过期（今天 > 截止日）才归入 overdue。
@@ -27,8 +30,10 @@ enum TaskClassification {
         plannedDate: Date,
         now: Date,
         dueDate: Date? = nil,
+        isCancelled: Bool = false,
         calendar: Calendar = .current
     ) -> TaskCategory {
+        if isCancelled { return .cancelled }
         if isCompleted { return .completed }
         let planned = plannedDay(of: plannedDate, calendar: calendar)
         let today = plannedDay(of: now, calendar: calendar)
@@ -103,5 +108,10 @@ extension Array where Element == TaskItem {
     /// 已完成排序：completedAt 倒序，最近完成优先。
     func sortedForCompleted() -> [TaskItem] {
         sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+    }
+
+    /// 已废弃排序：cancelledAt 倒序，最近废弃优先。
+    func sortedForCancelled() -> [TaskItem] {
+        sorted { ($0.cancelledAt ?? .distantPast) > ($1.cancelledAt ?? .distantPast) }
     }
 }

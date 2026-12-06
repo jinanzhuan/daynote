@@ -58,7 +58,8 @@ struct SearchView: View {
                             },
                             onEdit: { model.editingTask = task },
                             onDelete: { model.confirmDelete(task, store: store) },
-                            onRescheduleToday: { _ = store.rescheduleToToday(id: task.id) }
+                            onRescheduleToday: { _ = store.rescheduleToToday(id: task.id) },
+                            onCancel: { model.cancellingTask = task }
                         )
                     }
                 }
